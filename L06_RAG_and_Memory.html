@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L06 RAG and Memory</title>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --card-bg: #ffffff;
+    --text: #1c1e21;
+    --muted: #65676b;
+    --accent: #2563eb;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+    --radius: 14px;
+    --shadow: 0 2px 8px rgba(0,0,0,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .app { max-width: 560px; margin: 0 auto; padding: 16px; }
+  header { text-align: center; padding: 12px 0 20px; }
+  header h1 { font-size: 1.4rem; }
+  header p { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+
+  /* ---------- Box overview ---------- */
+  .boxes { display: flex; flex-direction: column; gap: 10px; }
+  .box {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.15s;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+  }
+  .box:active { border-color: var(--accent); }
+  .box[disabled] { opacity: 0.45; cursor: default; }
+  .box-badge {
+    width: 44px; height: 44px; flex-shrink: 0;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; font-size: 1.05rem;
+  }
+  .box-info { flex: 1; }
+  .box-info .name { font-weight: 600; }
+  .box-info .desc { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+  .box-count { font-weight: 700; font-size: 1.1rem; color: var(--muted); }
+
+  .train-all {
+    margin-top: 16px;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .train-all:active { opacity: 0.85; }
+  .train-all[disabled] { background: #9db4dd; cursor: default; }
+
+  .reset {
+    margin-top: 10px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  /* ---------- Training ---------- */
+  .training { display: none; }
+  .training.active { display: block; }
+  .overview.hidden { display: none; }
+
+  .progressbar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; font-size: 0.85rem; color: var(--muted);
+  }
+  .back-btn {
+    border: none; background: none; color: var(--accent);
+    font-size: 0.9rem; cursor: pointer; padding: 6px 0; font-weight: 600;
+  }
+
+  .flip-scene { perspective: 1200px; }
+  .flip-card {
+    display: grid;
+    width: 100%;
+    min-height: 260px;
+    transform-style: preserve-3d;
+    transition: transform 0.5s;
+    cursor: pointer;
+  }
+  .flip-card.flipped { transform: rotateY(180deg); }
+  /* Beide Seiten liegen in derselben Grid-Zelle -> die Karte wird
+     automatisch so hoch wie die höhere Seite, kein Scrollen nötig. */
+  .face {
+    grid-area: 1 / 1;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .face.back { transform: rotateY(180deg); }
+  .face-label {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+  }
+  .q-text { font-size: 0.95rem; line-height: 1.45; margin-bottom: 12px; }
+  .options { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .options li {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+  .options li.correct {
+    background: #dcfce7;
+    border: 1.5px solid var(--green);
+    font-weight: 600;
+  }
+  .tap-hint {
+    margin-top: auto; padding-top: 14px;
+    text-align: center; color: var(--muted); font-size: 0.8rem;
+  }
+  .explanation {
+    margin-top: 12px; font-size: 0.85rem; color: var(--muted);
+    line-height: 1.4; border-top: 1px solid var(--bg); padding-top: 10px;
+  }
+  .verify-note {
+    margin-top: 8px; font-size: 0.75rem; color: var(--amber); font-style: italic;
+  }
+
+  .judge {
+    display: none;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .judge.visible { display: flex; }
+  .judge button {
+    flex: 1; padding: 14px; border: none; border-radius: var(--radius);
+    font-size: 0.95rem; font-weight: 600; color: #fff; cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .judge .no { background: var(--red); }
+  .judge .yes { background: var(--green); }
+  .judge button:active { opacity: 0.85; }
+
+  .card-meta {
+    text-align: center; margin-top: 12px;
+    font-size: 0.78rem; color: var(--muted);
+  }
+
+  /* ---------- Done screen ---------- */
+  .done {
+    display: none;
+    background: var(--card-bg); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 32px 20px; text-align: center;
+  }
+  .done.visible { display: block; }
+  .done h2 { margin-bottom: 8px; }
+  .done p { color: var(--muted); margin-bottom: 18px; }
+  .done button {
+    padding: 12px 24px; border: none; border-radius: var(--radius);
+    background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div data-home-link style="padding:10px 14px 0;"><a href="index.html" style="color:#2563eb;text-decoration:none;font-weight:600;font-size:0.85rem;font-family:-apple-system,sans-serif;">&larr; Start</a></div>
+<div class="app">
+
+  <!-- ================= OVERVIEW ================= -->
+  <div id="overview" class="overview">
+    <header>
+      <h1>&#127891; L06 RAG and Memory</h1>
+      <p>Leitner-System &middot; Karte antippen zum Umdrehen</p>
+    </header>
+    <div class="boxes" id="boxList"></div>
+    <button class="train-all" id="trainAllBtn">Alle Karten trainieren</button>
+    <button class="reset" id="resetBtn">Fortschritt zur&uuml;cksetzen</button>
+  </div>
+
+  <!-- ================= TRAINING ================= -->
+  <div id="training" class="training">
+    <div class="progressbar">
+      <button class="back-btn" id="backBtn">&larr; &Uuml;bersicht</button>
+      <span id="progressText"></span>
+    </div>
+
+    <div class="flip-scene">
+      <div class="flip-card" id="flipCard">
+        <div class="face front">
+          <div class="face-label">Frage</div>
+          <div class="q-text" id="qFront"></div>
+          <ul class="options" id="optsFront"></ul>
+          <div class="tap-hint">&#128070; Tippen f&uuml;r die L&ouml;sung</div>
+        </div>
+        <div class="face back">
+          <div class="face-label">L&ouml;sung</div>
+          <div class="q-text" id="qBack"></div>
+          <ul class="options" id="optsBack"></ul>
+          <div class="explanation" id="explanation"></div>
+          <div class="verify-note" id="verifyNote"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="judge" id="judgeBtns">
+      <button class="no" id="btnNo">&#10060; Nicht gewusst</button>
+      <button class="yes" id="btnYes">&#9989; Gewusst</button>
+    </div>
+    <div class="card-meta" id="cardMeta"></div>
+
+    <div class="done" id="doneScreen">
+      <h2>&#127881; Fertig!</h2>
+      <p id="doneStats"></p>
+      <button id="doneBackBtn">Zur &Uuml;bersicht</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =====================================================================
+   KARTEN-DATEN
+   Neue Karte hinzufügen: einen Block wie unten kopieren und anpassen.
+   - id:       eindeutige Nummer (nicht wiederverwenden!)
+   - question: der Fragetext
+   - options:  Antwortmöglichkeiten (leeres Array [] für offene Fragen)
+   - answer:   Index der richtigen Option (0 = a, 1 = b, 2 = c, 3 = d)
+               oder bei offenen Fragen der Lösungstext als String
+   - explanation: optionale Erklärung (erscheint auf der Rückseite)
+   ===================================================================== */
+const CARDS = [
+  {"id": 1, "question": "What is the key difference between RAG and memory?", "options": ["RAG is written by the agent, memory is a read-only knowledge base", "RAG changes the model weights, memory only changes the prompt", "RAG reads external knowledge, memory is also written by the agent", "RAG works across sessions, memory only lasts for a single prompt"], "answer": 2, "explanation": "Memory lets the agent keep information across sessions. Source: L06-p2 (slide 2)"},
+  {"id": 2, "question": "Which problem does RAG address?", "options": ["Unsafe execution of code that was written by an agent", "Slow generation of tokens on small or older graphics cards", "Too few parameters in the underlying foundation model", "Missing private or current knowledge and missing sources"], "answer": 3, "explanation": "Without retrieval, the answer rests on public text up to the training cutoff and cannot be traced to a source. Source: L06-p3 (slide 3)"},
+  {"id": 3, "question": "Which step of a RAG pipeline runs offline, before any question is asked?", "options": ["Retrieving the top-k chunks", "Chunking the documents", "Generating the final answer", "Reranking the candidates"], "answer": 1, "explanation": "Indexing (parse, chunk, index) runs once per document version. Querying runs once per question. Source: L06-p5 (slide 5)"},
+  {"id": 4, "question": "Why does document parsing need table structure recovery?", "options": ["Flat text loses which value belongs to which row and column", "Optical character recognition only works on tables", "Tables are usually too long for the context window of an LLM", "Embedding models are not able to represent any numbers"], "answer": 0, "explanation": "Layout analysis finds the elements and their reading order, OCR reads scanned pages. Source: L06-p6 (slide 6)"},
+  {"id": 5, "question": "What does overlap mean in chunking?", "options": ["Text at a chunk border appears in both chunks", "Two retrievers return the same chunk twice", "One chunk covers more than a single topic", "The query and the chunk share some words"], "answer": 0, "explanation": "Overlap keeps sentences usable that would otherwise be cut at the border. Source: L06-p8 (slide 8)"},
+  {"id": 6, "question": "What is the best chunk size for RAG?", "options": ["The full context window of the model used", "One page, because layouts end at the page", "There is none, test it on your own questions", "One sentence, because it holds one fact"], "answer": 2, "explanation": "Units can be sections, paragraphs, sentences or propositions. Source: L06-p8 (slide 8)"},
+  {"id": 7, "question": "What does contextual retrieval do?", "options": ["The user adds background information to each question", "An LLM adds a short context to each chunk before indexing", "The retriever also returns the neighbours of every chunk", "The LLM rewrites its answer after reading more chunks"], "answer": 1, "explanation": "A chunk starting with \"EXCEPTION\" becomes findable once it says which standard and rule it belongs to. Source: L06-p9 (slide 9), L06-p10 (slide 9)"},
+  {"id": 8, "question": "Which terms get a high weight through inverse document frequency (IDF)?", "options": ["Terms that stand at the start of a chunk", "Terms that are longer than the others", "Terms that occur in almost every chunk", "Terms that occur in only a few chunks"], "answer": 3, "explanation": "In the example, \"shall\" occurs in all chunks and counts almost nothing. Source: L06-p12 (slide 11)"},
+  {"id": 9, "question": "What does BM25 improve compared with plain TF-IDF?", "options": ["Synonyms of the query terms are found in the chunks as well", "Repeated terms saturate and long chunks get no free boost", "The query is compared with the embedding of every chunk", "The order of the words in the query is taken into account"], "answer": 1, "explanation": "BM25 remains a keyword method. It still finds only literal terms. Source: L06-p12 (slide 11)"},
+  {"id": 10, "question": "In five chunks, \"height\" occurs in 2 and \"handrail\" in 4. Which term has the higher IDF?", "options": ["\"height\", because it is rarer", "Both, because both are in the query", "\"handrail\", because it is more frequent", "Neither, IDF depends on chunk length"], "answer": 0, "explanation": "On the slide: height 0.88, handrail 0.29. Source: L06-p13 (slide 12)"},
+  {"id": 11, "question": "What is the semantic gap?", "options": ["The context window ends before the answer starts", "An embedding has fewer dimensions than the text", "The same need is described in different words", "One word has several meanings in the same text"], "answer": 2, "explanation": "\"Banister height\" and \"handrail ... 1.0 m high\" share no word. Embeddings place them close together. Source: L06-p14 (slide 13)"},
+  {"id": 12, "question": "What is the principle of contrastive training for embedding models?", "options": ["Human raters rank the texts and a reward model learns this", "The model predicts words that were masked in the query", "Two models compete and the better answer is kept for training", "Matching pairs are pulled together, others are pushed apart"], "answer": 3, "explanation": "The loss demands that the query lies closer to the right text than to every wrong one. Source: L06-p15 (slide 14)"},
+  {"id": 13, "question": "What is a hard negative?", "options": ["A correct answer that the retriever has missed", "A text in another language than the query itself", "A text similar to the query that does not answer it", "A random text without any relation to the query"], "answer": 2, "explanation": "Hard negatives teach the model fine differences. Source: L06-p15 (slide 14)"},
+  {"id": 14, "question": "What is the price of approximate vector search?", "options": ["It only works with literal keywords", "It may miss some of the best matches", "It needs a new embedding model for each query", "It has to compare the query with every vector"], "answer": 1, "explanation": "An index chooses which vectors are compared, so the search is much faster than exact search. Source: L06-p16 (slide 15)"},
+  {"id": 15, "question": "How does a search in an HNSW graph work?", "options": ["It starts in the sparse top layer and gets closer layer by layer", "It compares the query with every node of each layer in turn", "It starts in the dense bottom layer and moves up layer by layer", "It jumps to random nodes until a time limit has been reached"], "answer": 0, "explanation": "In the example, 15 distances were computed instead of 60. Source: L06-p16 (slide 15), L06-p17 (slide 16)"},
+  {"id": 16, "question": "\"Which handrails in the element table are lower than 1.0 m?\" Which retrieval method fits best?", "options": ["Semantic search", "Contextual retrieval", "Web search", "Text-to-SQL"], "answer": 3, "explanation": "Structured data needs exact rows. The LLM writes a query, the database runs it. Source: L06-p18 (slide 17)"},
+  {"id": 17, "question": "What is the role of the ontology in GraphRAG?", "options": ["It stores the embeddings of all chunks in the corpus", "It combines the rankings of several retrieval methods", "It translates the final answer into natural language", "It defines which types of entities and relations exist"], "answer": 3, "explanation": "The LLM uses it both to fill the knowledge graph and to turn questions into graph queries. Source: L06-p19 (slide 18)"},
+  {"id": 18, "question": "How does reciprocal rank fusion (RRF) score a chunk?", "options": ["Σ [rank]/[k]", "Σ [score]/[k + 1]", "Σ [1]/[k + rank]", "Σ k · rank"], "answer": 2, "explanation": "The sum runs over all rankings, with k = 60 as the usual value. Source: L06-p22 (slide 21)"},
+  {"id": 19, "question": "RRF with k = 60: chunk A is rank 1 in one ranking only, chunk B is rank 3 in both rankings. Which one wins?", "options": ["B with about 0.032, as it is in both rankings", "A with about 0.016, as rank 1 counts the most", "This depends on the BM25 score of chunk A", "Neither, both chunks get the same score"], "answer": 0, "explanation": "A: [1]/[61] = 0.016. B: [1]/[63] + [1]/[63] = 0.032. Chunks found by both retrievers move up. Source: L06-p22 (slide 21)"},
+  {"id": 20, "question": "Why does RRF use ranks instead of the original scores?", "options": ["Ranks contain the meaning of the chunks", "BM25 and vector scores have different scales", "Scores change each time a query is repeated", "Vector search does not return any scores"], "answer": 1, "explanation": "Ranks can be added directly, without normalising the scores first. Source: L06-p22 (slide 21)"},
+  {"id": 21, "question": "How does a cross-encoder reranker work?", "options": ["It embeds query and chunk separately and compares them", "It searches the web for chunks that are still missing", "It adds up the ranks from two different retrievers", "It reads query and chunk together and scores the pair"], "answer": 3, "explanation": "Separate embeddings are used in the first retrieval stage. Source: L06-p23 (slide 22)"},
+  {"id": 22, "question": "Why is retrieval often done in two stages?", "options": ["The first stage is cheap, the second is accurate but expensive", "The first stage finds tables, the second finds the running text", "The first stage is accurate, the second only removes duplicates", "The first stage runs offline, the second runs before indexing"], "answer": 0, "explanation": "Many candidates are retrieved cheaply, then only the best ones are passed on after reranking. Source: L06-p23 (slide 22)"},
+  {"id": 23, "question": "What makes RAG \"agentic\"?", "options": ["The answer is written without any retrieval", "The agent decides when and where to search", "Several agents share a single vector database", "Every question triggers exactly one retrieval"], "answer": 1, "explanation": "Retrieval becomes a tool. In a fixed pipeline, every question retrieves and then generates. Source: L06-p24 (slide 23)"},
+  {"id": 24, "question": "How does agentic keyword search deal with the semantic gap?", "options": ["The agent asks the user for the right clause", "The agent embeds every line of the document", "The agent tries synonyms and refines its search", "The agent reads the whole document at first"], "answer": 2, "explanation": "In the example it searches for barrier, railing and similar words and finds that the document says \"guarding\". Source: L06-p25 (slide 24)"},
+  {"id": 25, "question": "Where in a long context is information most likely to be missed?", "options": ["At the very end", "At the very beginning", "In the middle", "The position has no effect"], "answer": 2, "explanation": "This is measured with needle-in-a-haystack tests. Paraphrased needles are harder to find than literal ones. Source: L06-p27 (slide 26)"},
+  {"id": 26, "question": "How do a vector index and a vector database differ?", "options": ["An index belongs to the LLM provider, a vector DB always runs on your own server", "An index always gives exact results, a vector DB only gives approximate results", "An index only stores keywords, a vector DB is needed to store any embeddings", "An index extends a normal database, a vector DB is built for billions of vectors"], "answer": 3, "explanation": "With pgvector, for example, the embedding is just one more column in a table. Source: L06-p29 (slide 28)"},
+  {"id": 27, "question": "Which risk of compaction does the inbox example show?", "options": ["The summary can lose an important instruction", "The agent can lose access to all of its tools", "The model weights can be overwritten by mistake", "The context window can become smaller each time"], "answer": 0, "explanation": "The instruction not to act without approval was lost, and the agent deleted emails. Source: L06-p33 (slide 32)"},
+  {"id": 28, "question": "\"The project uses concrete C30/37\" is stored as a fact. Which memory type is this?", "options": ["Episodic memory", "Semantic memory", "Procedural memory", "Working memory"], "answer": 1, "explanation": "Semantic = facts, episodic = events, procedural = how to act, working = the current session. Source: L06-p35 (slide 34)"},
+  {"id": 29, "question": "An agent stores a file that describes how to check a staircase step by step. Which memory type is this?", "options": ["Working memory", "Semantic memory", "Episodic memory", "Procedural memory"], "answer": 3, "explanation": "Instructions and skills such as SKILL.md or CLAUDE.md describe how to act. Source: L06-p35 (slide 34), L06-p42 (slide 41)"},
+  {"id": 30, "question": "Which memory type do saved transcripts of past sessions belong to?", "options": ["Episodic memory", "Procedural memory", "Semantic memory", "Working memory"], "answer": 0, "explanation": "Episodic memory holds information about events. The current chat history is working memory. Source: L06-p35 (slide 34), L06-p42 (slide 41)"},
+  {"id": 31, "question": "Which form of memory changes the model weights?", "options": ["Token-level memory", "Working memory", "Parametric memory", "Latent memory"], "answer": 2, "explanation": "Examples are fine-tuning and knowledge editing. Risk: catastrophic forgetting. Source: L06-p36 (slide 35), L06-p38 (slide 37)"},
+  {"id": 32, "question": "What is latent memory?", "options": ["New model weights that result from fine-tuning", "A few vectors that take the place of input embeddings", "Table rows that are retrieved through SQL queries", "Text in a file that is read again on every call"], "answer": 1, "explanation": "It saves tokens but cannot be read by humans. Source: L06-p36 (slide 35), L06-p39 (slide 38)"},
+  {"id": 33, "question": "What is the main advantage of token-level memory?", "options": ["It does not use any tokens at run time", "It is never affected by the context limit", "It is stored directly in the model weights", "It is readable and quick to change or delete"], "answer": 3, "explanation": "Examples are CLAUDE.md and Mem0. The price: it is read as input tokens on every call. Source: L06-p36 (slide 35), L06-p37 (slide 36)"},
+  {"id": 34, "question": "What happens during memory consolidation?", "options": ["Old memories are deleted after a fixed time", "New memories are compared with existing ones", "Predefined topics are picked from a session", "Matching memories are loaded into the context"], "answer": 1, "explanation": "Result: create, update, delete or invalidate. Picking topics is extraction, deleting is forgetting. Source: L06-p40 (slide 39)"},
+  {"id": 35, "question": "Which side effect do trimming and summarising the chat history have?", "options": ["The temperature has to be set higher", "The model has to be fine-tuned again", "The key-value cache becomes invalid", "The system prompt is deleted as well"], "answer": 2, "explanation": "The cache only works for an unchanged prefix. Changing the history changes this prefix. Source: L06-p44 (slide 43), L06-p46 (slide 43)"},
+  {"id": 36, "question": "What is the core idea of MemGPT?", "options": ["The agent moves information between context and storage by function calls", "Every message is written into the weights of the model during the chat", "The model is trained until its context window no longer has any limit", "A human decides after each session which messages should be kept"], "answer": 0, "explanation": "Archival and recall storage lie outside the limited context window. Source: L06-p48 (slide 45)"},
+  {"id": 37, "question": "What does the skill library of Voyager store?", "options": ["Tool schemas, found through the alphabetical order of names", "Verified code, found through the embedding of a description", "Screenshots of the game, found through keywords in the task", "Full chat transcripts, found through the number of the task"], "answer": 1, "explanation": "The top-5 skills are retrieved for the next task, and new skills can call stored ones. Source: L06-p52 (slide 49)"},
+  {"id": 38, "question": "What does ReasoningBank store after a run?", "options": ["Executable code that solves the same task again", "Only the final answers of successful runs", "The complete trajectory with every single step", "A strategy with title, description and content"], "answer": 3, "explanation": "An LLM judge labels each run. Failed runs become warnings. Source: L06-p54 (slide 51)"},
+  {"id": 39, "question": "What is a reflection in the Generative Agents paper?", "options": ["A word-for-word copy of the most recent observation", "A check of the final answer by a second language model", "An abstract insight derived from several observations", "A summary of the system prompt at the start of a day"], "answer": 2, "explanation": "It is stored and retrieved like an observation and cites its evidence. Source: L06-p55 (slide 52)"},
+  {"id": 40, "question": "What does sleep-time memory mean at Letta?", "options": ["A second agent edits the memory while the main agent is idle", "The model is retrained overnight on all of the past chats", "All memories expire when the user has been away for a night", "The main agent stops the chat to clean up its own memory"], "answer": 0, "explanation": "The memory work leaves the conversation, so a slower and stronger model can be used. Source: L06-p57 (slide 54)"},
+  {"id": 41, "question": "The site moves from Munich to Stuttgart. Which strategy keeps the old fact and marks how long it was valid?", "options": ["Append", "Invalidate", "Overwrite", "Extract"], "answer": 1, "explanation": "Overwrite deletes Munich. Append keeps both, and the newer one is ranked first when reading. Source: L06-p58 (slide 55)"},
+  {"id": 42, "question": "How does memory poisoning work in the AgentPoison example?", "options": ["A user asks so many questions that the memory overflows", "An attacker changes the weights of the model during training", "The agent reads personal data that belongs to other users", "A trigger phrase makes the agent retrieve malicious examples"], "answer": 3, "explanation": "A poison rate below 0.1 % was enough for at least 80 % attack success. Source: L06-p60 (slide 57)"}
+];
+
+/* Antworten von Claude bestimmt – bitte einmal fachlich prüfen. */
+const ANSWERS_NEED_VERIFICATION = true;
+
+/* ===================== Leitner-Logik ===================== */
+const NUM_BOXES = 5;
+const BOX_META = [
+  { name: "Box 1", desc: "Nicht gelernt", color: "#dc2626" },
+  { name: "Box 2", desc: "Kaum gelernt", color: "#ea580c" },
+  { name: "Box 3", desc: "Teilweise gelernt", color: "#d97706" },
+  { name: "Box 4", desc: "Gut gelernt", color: "#65a30d" },
+  { name: "Box 5", desc: "Gemeistert", color: "#16a34a" }
+];
+const STORAGE_KEY = "lernkarten-aifm-l06-v1";
+
+let progress = loadProgress();
+
+function loadProgress() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch (e) { saved = {}; }
+  const p = {};
+  for (const c of CARDS) {
+    const box = saved[c.id];
+    p[c.id] = (Number.isInteger(box) && box >= 1 && box <= NUM_BOXES) ? box : 1;
+  }
+  return p;
+}
+function saveProgress() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (e) {}
+}
+function cardsInBox(n) { return CARDS.filter(c => progress[c.id] === n); }
+function promote(card) { progress[card.id] = Math.min(NUM_BOXES, progress[card.id] + 1); saveProgress(); }
+function demote(card)  { progress[card.id] = 1; saveProgress(); }
+
+/* ===================== DOM refs ===================== */
+const $ = id => document.getElementById(id);
+const overviewEl = $("overview"), trainingEl = $("training");
+const flipCard = $("flipCard"), judgeBtns = $("judgeBtns"), doneScreen = $("doneScreen");
+
+/* ===================== Overview ===================== */
+function renderOverview() {
+  const list = $("boxList");
+  list.innerHTML = "";
+  for (let i = 1; i <= NUM_BOXES; i++) {
+    const cards = cardsInBox(i);
+    const meta = BOX_META[i - 1];
+    const btn = document.createElement("button");
+    btn.className = "box";
+    btn.disabled = cards.length === 0;
+    btn.innerHTML =
+      '<div class="box-badge" style="background:' + meta.color + '">' + i + '</div>' +
+      '<div class="box-info"><div class="name">' + meta.name + '</div>' +
+      '<div class="desc">' + meta.desc + '</div></div>' +
+      '<div class="box-count">' + cards.length + '</div>';
+    btn.addEventListener("click", () => startTraining(cards, meta.name));
+    list.appendChild(btn);
+  }
+  $("trainAllBtn").disabled = CARDS.length === 0;
+}
+
+/* ===================== Training ===================== */
+let queue = [], current = null, sessionLabel = "", stats = { yes: 0, no: 0 };
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startTraining(cards, label) {
+  if (!cards.length) return;
+  queue = shuffle(cards);
+  sessionLabel = label;
+  stats = { yes: 0, no: 0 };
+  overviewEl.classList.add("hidden");
+  trainingEl.classList.add("active");
+  doneScreen.classList.remove("visible");
+  nextCard();
+}
+
+function nextCard() {
+  if (!queue.length) { finishSession(); return; }
+  current = queue.shift();
+  flipCard.classList.remove("flipped");
+  judgeBtns.classList.remove("visible");
+  flipCard.style.display = "";
+  renderCard(current);
+  updateProgressText();
+}
+
+function renderCard(card) {
+  $("qFront").textContent = card.question;
+  $("qBack").textContent = card.question;
+
+  const letters = "abcdefgh";
+  const front = $("optsFront"), back = $("optsBack");
+  front.innerHTML = ""; back.innerHTML = "";
+
+  if (Array.isArray(card.options) && card.options.length) {
+    card.options.forEach((opt, i) => {
+      const liF = document.createElement("li");
+      liF.textContent = letters[i] + ") " + opt;
+      front.appendChild(liF);
+      const liB = document.createElement("li");
+      liB.textContent = letters[i] + ") " + opt;
+      if (i === card.answer) liB.classList.add("correct");
+      back.appendChild(liB);
+    });
+  } else if (typeof card.answer === "string") {
+    const liB = document.createElement("li");
+    liB.classList.add("correct");
+    liB.textContent = card.answer;
+    back.appendChild(liB);
+  }
+
+  $("explanation").textContent = card.explanation || "";
+  $("explanation").style.display = card.explanation ? "" : "none";
+  $("verifyNote").textContent = ANSWERS_NEED_VERIFICATION
+    ? "Hinweis: Lösung von Claude bestimmt – bitte einmal verifizieren." : "";
+  $("cardMeta").textContent = "Karte #" + card.id + " · aktuell in Box " + progress[card.id];
+}
+
+function updateProgressText() {
+  const total = stats.yes + stats.no + queue.length + 1;
+  const pos = stats.yes + stats.no + 1;
+  $("progressText").textContent = sessionLabel + " · Karte " + pos + " / " + total;
+}
+
+flipCard.addEventListener("click", () => {
+  if (!flipCard.classList.contains("flipped")) {
+    flipCard.classList.add("flipped");
+    judgeBtns.classList.add("visible");
+  }
+});
+
+$("btnYes").addEventListener("click", () => { stats.yes++; promote(current); nextCard(); });
+$("btnNo").addEventListener("click", () => { stats.no++; demote(current); nextCard(); });
+
+function finishSession() {
+  flipCard.style.display = "none";
+  judgeBtns.classList.remove("visible");
+  $("progressText").textContent = sessionLabel;
+  $("cardMeta").textContent = "";
+  $("doneStats").textContent =
+    stats.yes + " gewusst · " + stats.no + " nicht gewusst";
+  doneScreen.classList.add("visible");
+}
+
+function backToOverview() {
+  trainingEl.classList.remove("active");
+  overviewEl.classList.remove("hidden");
+  doneScreen.classList.remove("visible");
+  flipCard.style.display = "";
+  renderOverview();
+}
+$("backBtn").addEventListener("click", backToOverview);
+$("doneBackBtn").addEventListener("click", backToOverview);
+
+$("trainAllBtn").addEventListener("click", () => startTraining(CARDS, "Alle Karten"));
+
+$("resetBtn").addEventListener("click", () => {
+  if (confirm("Gesamten Lernfortschritt zurücksetzen?")) {
+    for (const c of CARDS) progress[c.id] = 1;
+    saveProgress();
+    renderOverview();
+  }
+});
+
+renderOverview();
+</script>
+
+<style>
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em;line-height:1.25}
+.frac>span:first-child{border-bottom:1.5px solid currentColor;padding:0 .25em}
+.frac>span:last-child{padding:0 .25em}
+</style>
+<script>
+/* Zeigt [a]/[b] als Bruch und ^(x) hochgestellt. Ohne dieses Skript bleibt der Text lesbar. */
+(function(){
+  function sup(el,t){t.split(/(\^\([^()]*\))/).forEach(function(p){
+    if(/^\^\(.*\)$/.test(p)){var s=document.createElement("sup");s.textContent=p.slice(2,-1);el.appendChild(s);}
+    else if(p)el.appendChild(document.createTextNode(p));});}
+  function fmt(el){var t=el.textContent;if(!/\]\/\[|\^\(/.test(t))return;el.textContent="";
+    var re=/\[([^\[\]]+)\]\/\[([^\[\]]+)\]/g,i=0,m;
+    while((m=re.exec(t))){sup(el,t.slice(i,m.index));var f=document.createElement("span"),a=document.createElement("span"),b=document.createElement("span");
+      f.className="frac";sup(a,m[1]);sup(b,m[2]);f.appendChild(a);f.appendChild(b);el.appendChild(f);i=re.lastIndex;}
+    sup(el,t.slice(i));}
+  var orig=renderCard;
+  renderCard=function(c){orig(c);["qFront","qBack","explanation"].forEach(function(id){fmt(document.getElementById(id));});
+    document.querySelectorAll("#optsFront li,#optsBack li").forEach(fmt);};
+})();
+</script>
+</body>
+</html>

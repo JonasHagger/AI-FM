@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Agentic AI and Foundation Models — Study App</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agentic AI">
+<meta name="theme-color" content="#2563eb">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f0f2f5; color: #1c1e21;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .app { max-width: 560px; margin: 0 auto; padding: 16px; }
+  header { text-align: center; padding: 18px 0 22px; }
+  header h1 { font-size: 1.45rem; }
+  header p { color: #65676b; font-size: 0.85rem; margin-top: 5px; }
+  .hero { display: block; text-decoration: none; color: #fff;
+    background: #2563eb;
+    border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+    padding: 20px; margin-bottom: 14px; }
+  .hero .big { font-size: 1.1rem; font-weight: 700; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.07em;
+    color: #65676b; margin: 20px 0 10px 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { background: #fff; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+    padding: 14px; text-decoration: none; color: #1c1e21; display: flex;
+    flex-direction: column; gap: 4px; min-height: 64px; }
+  .tile:active { opacity: 0.7; }
+  .tile .name { font-size: 0.9rem; font-weight: 600; line-height: 1.25; }
+  footer { text-align: center; color: #65676b; font-size: 0.75rem; padding: 20px 0 24px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>&#127891; Agentic AI and Foundation Models</h1><p>Klausurvorbereitung &middot; offline verf&uuml;gbar</p></header>
+  <a class="hero" href="L01_Foundation_Models.html"><div class="big">&#128218; L01 Foundation Models</div></a>
+  <a class="hero" href="L02_Prompting_and_LLM_Agents.html"><div class="big">&#128218; L02 Prompting and LLM Agents</div></a>
+  <a class="hero" href="L06_RAG_and_Memory.html"><div class="big">&#128218; L06 RAG and Memory</div></a>
+  <a class="hero" href="L07_Context_and_Multi_Agent.html"><div class="big">&#128218; L07 Context Engineering and Multi-Agent Systems</div></a>
+  <a class="hero" href="L08_Self_Improvement.html"><div class="big">&#128218; L08 Self-Improvement</div></a>
+  <a class="hero" href="X3_Selected_Coding_Agents.html"><div class="big">&#128218; L03 Coding Agents (selected topics)</div></a>
+  <a class="hero" href="X5_Selected_Evaluation.html"><div class="big">&#128218; L05 Evaluation (selected topics)</div></a>
+  <footer id="swStatus">Agentic AI and Foundation Models Study App</footer>
+</div>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => {
+    document.getElementById('swStatus').textContent = 'Offline-Modus aktiv.';
+  }).catch(() => {});
+}
+</script>
+</body>
+</html>

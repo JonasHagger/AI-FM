@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L07 Context Engineering and Multi-Agent Systems</title>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --card-bg: #ffffff;
+    --text: #1c1e21;
+    --muted: #65676b;
+    --accent: #2563eb;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+    --radius: 14px;
+    --shadow: 0 2px 8px rgba(0,0,0,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .app { max-width: 560px; margin: 0 auto; padding: 16px; }
+  header { text-align: center; padding: 12px 0 20px; }
+  header h1 { font-size: 1.4rem; }
+  header p { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+
+  /* ---------- Box overview ---------- */
+  .boxes { display: flex; flex-direction: column; gap: 10px; }
+  .box {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.15s;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+  }
+  .box:active { border-color: var(--accent); }
+  .box[disabled] { opacity: 0.45; cursor: default; }
+  .box-badge {
+    width: 44px; height: 44px; flex-shrink: 0;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; font-size: 1.05rem;
+  }
+  .box-info { flex: 1; }
+  .box-info .name { font-weight: 600; }
+  .box-info .desc { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+  .box-count { font-weight: 700; font-size: 1.1rem; color: var(--muted); }
+
+  .train-all {
+    margin-top: 16px;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .train-all:active { opacity: 0.85; }
+  .train-all[disabled] { background: #9db4dd; cursor: default; }
+
+  .reset {
+    margin-top: 10px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  /* ---------- Training ---------- */
+  .training { display: none; }
+  .training.active { display: block; }
+  .overview.hidden { display: none; }
+
+  .progressbar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 12px; font-size: 0.85rem; color: var(--muted);
+  }
+  .back-btn {
+    border: none; background: none; color: var(--accent);
+    font-size: 0.9rem; cursor: pointer; padding: 6px 0; font-weight: 600;
+  }
+
+  .flip-scene { perspective: 1200px; }
+  .flip-card {
+    display: grid;
+    width: 100%;
+    min-height: 260px;
+    transform-style: preserve-3d;
+    transition: transform 0.5s;
+    cursor: pointer;
+  }
+  .flip-card.flipped { transform: rotateY(180deg); }
+  /* Beide Seiten liegen in derselben Grid-Zelle -> die Karte wird
+     automatisch so hoch wie die höhere Seite, kein Scrollen nötig. */
+  .face {
+    grid-area: 1 / 1;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .face.back { transform: rotateY(180deg); }
+  .face-label {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+  }
+  .q-text { font-size: 0.95rem; line-height: 1.45; margin-bottom: 12px; }
+  .options { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .options li {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+  .options li.correct {
+    background: #dcfce7;
+    border: 1.5px solid var(--green);
+    font-weight: 600;
+  }
+  .tap-hint {
+    margin-top: auto; padding-top: 14px;
+    text-align: center; color: var(--muted); font-size: 0.8rem;
+  }
+  .explanation {
+    margin-top: 12px; font-size: 0.85rem; color: var(--muted);
+    line-height: 1.4; border-top: 1px solid var(--bg); padding-top: 10px;
+  }
+  .verify-note {
+    margin-top: 8px; font-size: 0.75rem; color: var(--amber); font-style: italic;
+  }
+
+  .judge {
+    display: none;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .judge.visible { display: flex; }
+  .judge button {
+    flex: 1; padding: 14px; border: none; border-radius: var(--radius);
+    font-size: 0.95rem; font-weight: 600; color: #fff; cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .judge .no { background: var(--red); }
+  .judge .yes { background: var(--green); }
+  .judge button:active { opacity: 0.85; }
+
+  .card-meta {
+    text-align: center; margin-top: 12px;
+    font-size: 0.78rem; color: var(--muted);
+  }
+
+  /* ---------- Done screen ---------- */
+  .done {
+    display: none;
+    background: var(--card-bg); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 32px 20px; text-align: center;
+  }
+  .done.visible { display: block; }
+  .done h2 { margin-bottom: 8px; }
+  .done p { color: var(--muted); margin-bottom: 18px; }
+  .done button {
+    padding: 12px 24px; border: none; border-radius: var(--radius);
+    background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div data-home-link style="padding:10px 14px 0;"><a href="index.html" style="color:#2563eb;text-decoration:none;font-weight:600;font-size:0.85rem;font-family:-apple-system,sans-serif;">&larr; Start</a></div>
+<div class="app">
+
+  <!-- ================= OVERVIEW ================= -->
+  <div id="overview" class="overview">
+    <header>
+      <h1>&#127891; L07 Context Engineering and Multi-Agent Systems</h1>
+      <p>Leitner-System &middot; Karte antippen zum Umdrehen</p>
+    </header>
+    <div class="boxes" id="boxList"></div>
+    <button class="train-all" id="trainAllBtn">Alle Karten trainieren</button>
+    <button class="reset" id="resetBtn">Fortschritt zur&uuml;cksetzen</button>
+  </div>
+
+  <!-- ================= TRAINING ================= -->
+  <div id="training" class="training">
+    <div class="progressbar">
+      <button class="back-btn" id="backBtn">&larr; &Uuml;bersicht</button>
+      <span id="progressText"></span>
+    </div>
+
+    <div class="flip-scene">
+      <div class="flip-card" id="flipCard">
+        <div class="face front">
+          <div class="face-label">Frage</div>
+          <div class="q-text" id="qFront"></div>
+          <ul class="options" id="optsFront"></ul>
+          <div class="tap-hint">&#128070; Tippen f&uuml;r die L&ouml;sung</div>
+        </div>
+        <div class="face back">
+          <div class="face-label">L&ouml;sung</div>
+          <div class="q-text" id="qBack"></div>
+          <ul class="options" id="optsBack"></ul>
+          <div class="explanation" id="explanation"></div>
+          <div class="verify-note" id="verifyNote"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="judge" id="judgeBtns">
+      <button class="no" id="btnNo">&#10060; Nicht gewusst</button>
+      <button class="yes" id="btnYes">&#9989; Gewusst</button>
+    </div>
+    <div class="card-meta" id="cardMeta"></div>
+
+    <div class="done" id="doneScreen">
+      <h2>&#127881; Fertig!</h2>
+      <p id="doneStats"></p>
+      <button id="doneBackBtn">Zur &Uuml;bersicht</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =====================================================================
+   KARTEN-DATEN
+   Neue Karte hinzufügen: einen Block wie unten kopieren und anpassen.
+   - id:       eindeutige Nummer (nicht wiederverwenden!)
+   - question: der Fragetext
+   - options:  Antwortmöglichkeiten (leeres Array [] für offene Fragen)
+   - answer:   Index der richtigen Option (0 = a, 1 = b, 2 = c, 3 = d)
+               oder bei offenen Fragen der Lösungstext als String
+   - explanation: optionale Erklärung (erscheint auf der Rückseite)
+   ===================================================================== */
+const CARDS = [
+  {"id": 1, "question": "Roughly how much English text fits into 256k tokens?", "options": ["1 million characters", "64,000 characters", "4 million characters", "256,000 characters"], "answer": 0, "explanation": "1 token ≈ 4 characters. One million tokens are about 4 million characters or 4 MB. Source: L07-p4 (slide 4)"},
+  {"id": 2, "question": "What follows from the fact that tokenisation depends on the language?", "options": ["Non-English text cannot be processed by English tokenizers", "English needs the most tokens because its words are shorter", "The same content always has the same number of tokens in all languages", "The same content costs more tokens in German than in English"], "answer": 3, "explanation": "German needs 31 % more tokens than English in the lecturer's count. Source: L07-p5 (slide 5)"},
+  {"id": 3, "question": "Why do latency and cost grow over a long agent session?", "options": ["The price per token rises with each call", "The model is retrained after every call", "Every call sends the whole context again", "The tools become slower the more they are used"], "answer": 2, "explanation": "The time to the first token grows linearly or even quadratically with prompt length, depending on the model. Source: L07-p6 (slide 6)"},
+  {"id": 4, "question": "Does a context window of one million tokens solve context rot?", "options": ["Yes, current models stay at full accuracy at any length", "No, accuracy still falls with length in current models", "Yes, as long as the temperature is set to zero", "No, because no current model offers such a window"], "answer": 1, "explanation": "In the test shown, all models start near 97 % and fall to between 74 % and 32 % at one million tokens. Source: L07-p7 (slide 7)"},
+  {"id": 5, "question": "What raised the share of correctly chosen tools?", "options": ["Repeating the tools in each turn", "Searching for tools on demand", "Loading all tools at the start", "Sorting the tools by their name"], "answer": 1, "explanation": "Claude Opus 4 rose from 49 % to 74 %. Too many instructions and tools overload the model. Source: L07-p8 (slide 8)"},
+  {"id": 6, "question": "What is context pollution?", "options": ["The context window is filled up with system prompt and tools only", "The cache still holds old values after the system prompt has changed", "Secret data from other users gets into the context of the agent", "Wrong steps stay in the history and make later errors likelier"], "answer": 3, "explanation": "Even errors that were corrected can affect performance. Source: L07-p9 (slide 9)"},
+  {"id": 7, "question": "What fills about half of the context of a coding agent?", "options": ["Tool results", "Thinking tokens", "User messages", "The system prompt"], "answer": 0, "explanation": "This is why pruning starts with old tool results. Source: L07-p10 (slide 10)"},
+  {"id": 8, "question": "Which three strategies against a full context window does the lecture name?", "options": ["Train, fine-tune, distil", "Compress, encrypt, delete", "Split, keep small, persist", "Plan, execute, verify"], "answer": 2, "explanation": "Split = several agents, keep small = pruning and compaction, persist = write to files. Source: L07-p12 (slide 12)"},
+  {"id": 9, "question": "Why does Chain of Agents split its work?", "options": ["To handle inputs longer than the context window", "To avoid paying for a system prompt in each call", "To give each agent its own personality and role", "To let the agents vote on the best final answer"], "answer": 0, "explanation": "HuggingGPT, ChatDev or MetaGPT, in contrast, split by role. Source: L07-p14 (slide 14)"},
+  {"id": 10, "question": "Where does much of the gain of multi-agent systems come from?", "options": ["From lower cost per question", "From spending more tokens", "From a larger context window", "From agents with different roles"], "answer": 1, "explanation": "They use about 15 times the tokens of a chat. With the same budget, one agent matches on multi-hop questions. Source: L07-p16 (slide 16)"},
+  {"id": 11, "question": "Which trade-off do parallel agents offer?", "options": ["A safer answer for fewer tokens", "A shorter answer for less context", "A faster answer for more tokens", "A cheaper answer for more time"], "answer": 2, "explanation": "Example: four agents are about twice as fast at about twice the cost. Source: L07-p17 (slide 17)"},
+  {"id": 12, "question": "Which rule applies when choosing an agentic workflow?", "options": ["Always start with an orchestrator and workers", "Let the model choose the path whenever possible", "Use as many agents as the budget allows", "Use the simplest pattern that solves the task"], "answer": 3, "explanation": "The patterns range from a path fixed in code to a path decided by the model. Source: L07-p18 (slide 18)"},
+  {"id": 13, "question": "Each request is sent to exactly one of several specialised LLMs. Which pattern is this?", "options": ["Evaluator-optimizer", "Routing", "Parallelization", "Prompt chaining"], "answer": 1, "explanation": "Parallelization runs several LLMs at once and merges their results. Source: L07-p18 (slide 18)"},
+  {"id": 14, "question": "What happens in the evaluator-optimizer pattern?", "options": ["Several LLMs work in parallel and their results are merged", "One LLM decides how many workers it starts for the task", "One LLM passes its output through a gate to the next LLM", "One LLM generates, another gives feedback until it accepts"], "answer": 3, "explanation": "The others are parallelization, prompt chaining and orchestrator-workers. Source: L07-p18 (slide 18)"},
+  {"id": 15, "question": "In which pattern does the model itself decide how many workers to start?", "options": ["Orchestrator-workers", "Routing", "Prompt chaining", "Parallelization"], "answer": 0, "explanation": "In the other patterns, the path is largely fixed in code. Source: L07-p18 (slide 18), L07-p19 (slide 19)"},
+  {"id": 16, "question": "What do subagents return to the lead agent?", "options": ["Updated model weights", "Their complete context", "Short, condensed findings", "Only a success message"], "answer": 2, "explanation": "Each subagent has its own context. This keeps the context of the lead agent small. Source: L07-p19 (slide 19)"},
+  {"id": 17, "question": "What does the KV cache save?", "options": ["Loading the model weights again before each new call", "Sending the system prompt to the model a second time", "Storing the finished answers to frequent questions", "Recomputing keys and values of an unchanged prefix"], "answer": 3, "explanation": "Only new tokens are computed. Any change in the prefix makes the cache behind it useless. Source: L07-p23 (slide 23)"},
+  {"id": 18, "question": "What happens after a pause that is longer than the cache lifetime?", "options": ["Only the last tool result has to be written again", "The agent loses its complete chat history", "The whole context is written to the cache again", "The provider returns the money for the cached part"], "answer": 2, "explanation": "Cached reads are 90 % or more cheaper, so a pause makes the next call expensive. Source: L07-p24 (slide 24)"},
+  {"id": 19, "question": "Why is it expensive to remove content near the start of the context?", "options": ["Everything behind the cut has to be cached again", "The start of the context has the highest token price", "The system prompt has to be written by hand again", "The model has to answer all earlier questions again"], "answer": 0, "explanation": "In the example, an early cut pays back after 43 calls, a late cut after 4. Source: L07-p25 (slide 25)"},
+  {"id": 20, "question": "What should be removed first when pruning the context?", "options": ["The key results so far", "Old tool results", "The task description", "The latest tool calls"], "answer": 1, "explanation": "Prune late and in large chunks, because each cut rewrites the cache behind it. Source: L07-p25 (slide 25)"},
+  {"id": 21, "question": "What is \"smart\" about smart compaction?", "options": ["The agent decides when and how to shrink its context", "A larger model takes over once the context is full", "The user marks the messages that should be deleted", "The provider compacts the context at a fixed threshold"], "answer": 0, "explanation": "After a warning, the agent can drop old tool results or summarise the history. Source: L07-p26 (slide 26)"},
+  {"id": 22, "question": "What did the orchestrator achieve in the exercise with 40 questions?", "options": ["Five times the tokens at the same accuracy", "The lowest cost at a clearly lower accuracy", "A fifth of the tokens at the same accuracy", "The same tokens at a much higher accuracy"], "answer": 2, "explanation": "All three strategies answered 39 of 40 without a cap. The single agent used the most tokens but had the lowest cost. Source: L07-p32 (slide 32)"}
+];
+
+/* Antworten von Claude bestimmt – bitte einmal fachlich prüfen. */
+const ANSWERS_NEED_VERIFICATION = true;
+
+/* ===================== Leitner-Logik ===================== */
+const NUM_BOXES = 5;
+const BOX_META = [
+  { name: "Box 1", desc: "Nicht gelernt", color: "#dc2626" },
+  { name: "Box 2", desc: "Kaum gelernt", color: "#ea580c" },
+  { name: "Box 3", desc: "Teilweise gelernt", color: "#d97706" },
+  { name: "Box 4", desc: "Gut gelernt", color: "#65a30d" },
+  { name: "Box 5", desc: "Gemeistert", color: "#16a34a" }
+];
+const STORAGE_KEY = "lernkarten-aifm-l07-v1";
+
+let progress = loadProgress();
+
+function loadProgress() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch (e) { saved = {}; }
+  const p = {};
+  for (const c of CARDS) {
+    const box = saved[c.id];
+    p[c.id] = (Number.isInteger(box) && box >= 1 && box <= NUM_BOXES) ? box : 1;
+  }
+  return p;
+}
+function saveProgress() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (e) {}
+}
+function cardsInBox(n) { return CARDS.filter(c => progress[c.id] === n); }
+function promote(card) { progress[card.id] = Math.min(NUM_BOXES, progress[card.id] + 1); saveProgress(); }
+function demote(card)  { progress[card.id] = 1; saveProgress(); }
+
+/* ===================== DOM refs ===================== */
+const $ = id => document.getElementById(id);
+const overviewEl = $("overview"), trainingEl = $("training");
+const flipCard = $("flipCard"), judgeBtns = $("judgeBtns"), doneScreen = $("doneScreen");
+
+/* ===================== Overview ===================== */
+function renderOverview() {
+  const list = $("boxList");
+  list.innerHTML = "";
+  for (let i = 1; i <= NUM_BOXES; i++) {
+    const cards = cardsInBox(i);
+    const meta = BOX_META[i - 1];
+    const btn = document.createElement("button");
+    btn.className = "box";
+    btn.disabled = cards.length === 0;
+    btn.innerHTML =
+      '<div class="box-badge" style="background:' + meta.color + '">' + i + '</div>' +
+      '<div class="box-info"><div class="name">' + meta.name + '</div>' +
+      '<div class="desc">' + meta.desc + '</div></div>' +
+      '<div class="box-count">' + cards.length + '</div>';
+    btn.addEventListener("click", () => startTraining(cards, meta.name));
+    list.appendChild(btn);
+  }
+  $("trainAllBtn").disabled = CARDS.length === 0;
+}
+
+/* ===================== Training ===================== */
+let queue = [], current = null, sessionLabel = "", stats = { yes: 0, no: 0 };
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startTraining(cards, label) {
+  if (!cards.length) return;
+  queue = shuffle(cards);
+  sessionLabel = label;
+  stats = { yes: 0, no: 0 };
+  overviewEl.classList.add("hidden");
+  trainingEl.classList.add("active");
+  doneScreen.classList.remove("visible");
+  nextCard();
+}
+
+function nextCard() {
+  if (!queue.length) { finishSession(); return; }
+  current = queue.shift();
+  flipCard.classList.remove("flipped");
+  judgeBtns.classList.remove("visible");
+  flipCard.style.display = "";
+  renderCard(current);
+  updateProgressText();
+}
+
+function renderCard(card) {
+  $("qFront").textContent = card.question;
+  $("qBack").textContent = card.question;
+
+  const letters = "abcdefgh";
+  const front = $("optsFront"), back = $("optsBack");
+  front.innerHTML = ""; back.innerHTML = "";
+
+  if (Array.isArray(card.options) && card.options.length) {
+    card.options.forEach((opt, i) => {
+      const liF = document.createElement("li");
+      liF.textContent = letters[i] + ") " + opt;
+      front.appendChild(liF);
+      const liB = document.createElement("li");
+      liB.textContent = letters[i] + ") " + opt;
+      if (i === card.answer) liB.classList.add("correct");
+      back.appendChild(liB);
+    });
+  } else if (typeof card.answer === "string") {
+    const liB = document.createElement("li");
+    liB.classList.add("correct");
+    liB.textContent = card.answer;
+    back.appendChild(liB);
+  }
+
+  $("explanation").textContent = card.explanation || "";
+  $("explanation").style.display = card.explanation ? "" : "none";
+  $("verifyNote").textContent = ANSWERS_NEED_VERIFICATION
+    ? "Hinweis: Lösung von Claude bestimmt – bitte einmal verifizieren." : "";
+  $("cardMeta").textContent = "Karte #" + card.id + " · aktuell in Box " + progress[card.id];
+}
+
+function updateProgressText() {
+  const total = stats.yes + stats.no + queue.length + 1;
+  const pos = stats.yes + stats.no + 1;
+  $("progressText").textContent = sessionLabel + " · Karte " + pos + " / " + total;
+}
+
+flipCard.addEventListener("click", () => {
+  if (!flipCard.classList.contains("flipped")) {
+    flipCard.classList.add("flipped");
+    judgeBtns.classList.add("visible");
+  }
+});
+
+$("btnYes").addEventListener("click", () => { stats.yes++; promote(current); nextCard(); });
+$("btnNo").addEventListener("click", () => { stats.no++; demote(current); nextCard(); });
+
+function finishSession() {
+  flipCard.style.display = "none";
+  judgeBtns.classList.remove("visible");
+  $("progressText").textContent = sessionLabel;
+  $("cardMeta").textContent = "";
+  $("doneStats").textContent =
+    stats.yes + " gewusst · " + stats.no + " nicht gewusst";
+  doneScreen.classList.add("visible");
+}
+
+function backToOverview() {
+  trainingEl.classList.remove("active");
+  overviewEl.classList.remove("hidden");
+  doneScreen.classList.remove("visible");
+  flipCard.style.display = "";
+  renderOverview();
+}
+$("backBtn").addEventListener("click", backToOverview);
+$("doneBackBtn").addEventListener("click", backToOverview);
+
+$("trainAllBtn").addEventListener("click", () => startTraining(CARDS, "Alle Karten"));
+
+$("resetBtn").addEventListener("click", () => {
+  if (confirm("Gesamten Lernfortschritt zurücksetzen?")) {
+    for (const c of CARDS) progress[c.id] = 1;
+    saveProgress();
+    renderOverview();
+  }
+});
+
+renderOverview();
+</script>
+
+<style>
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .2em;line-height:1.25}
+.frac>span:first-child{border-bottom:1.5px solid currentColor;padding:0 .25em}
+.frac>span:last-child{padding:0 .25em}
+</style>
+<script>
+/* Zeigt [a]/[b] als Bruch und ^(x) hochgestellt. Ohne dieses Skript bleibt der Text lesbar. */
+(function(){
+  function sup(el,t){t.split(/(\^\([^()]*\))/).forEach(function(p){
+    if(/^\^\(.*\)$/.test(p)){var s=document.createElement("sup");s.textContent=p.slice(2,-1);el.appendChild(s);}
+    else if(p)el.appendChild(document.createTextNode(p));});}
+  function fmt(el){var t=el.textContent;if(!/\]\/\[|\^\(/.test(t))return;el.textContent="";
+    var re=/\[([^\[\]]+)\]\/\[([^\[\]]+)\]/g,i=0,m;
+    while((m=re.exec(t))){sup(el,t.slice(i,m.index));var f=document.createElement("span"),a=document.createElement("span"),b=document.createElement("span");
+      f.className="frac";sup(a,m[1]);sup(b,m[2]);f.appendChild(a);f.appendChild(b);el.appendChild(f);i=re.lastIndex;}
+    sup(el,t.slice(i));}
+  var orig=renderCard;
+  renderCard=function(c){orig(c);["qFront","qBack","explanation"].forEach(function(id){fmt(document.getElementById(id));});
+    document.querySelectorAll("#optsFront li,#optsBack li").forEach(fmt);};
+})();
+</script>
+</body>
+</html>
